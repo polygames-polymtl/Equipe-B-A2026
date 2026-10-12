@@ -12,6 +12,9 @@ EditorBuildSettings:
     path: Assets/Scenes/MainMenu.unity
     guid: b6932b4539cf77e46a15e7a6429f0a36
   - enabled: 1
+    path: Assets/Scenes/Submenu.unity
+    guid: 51150588ec00ba04c9554f3e0c3a0b81
+  - enabled: 1
     path: Assets/Scenes/Lobby.unity
     guid: 3ef2166920d9b1c4895e4f438d03e135
   - enabled: 1
