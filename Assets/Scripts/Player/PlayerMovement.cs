@@ -39,19 +39,25 @@ public class PlayerMovement : MonoBehaviour
 
     public void jump(InputAction.CallbackContext context)
     {
-        if (isTouchingGround() && !isJumping)
-        {
-            isJumping = true;
+
+        if (isTouchingGround()) { 
+        isJumping = true;
 
             if (context.performed)
             {
                 player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
+                isJumping = false;
             }
-            else if (context.canceled)
+
+        }
+        else if(!isTouchingGround() && player.linearVelocity.y > 0)
+        {
+            if (context.canceled)
             {
-            player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower * HALF_JUMP_POWER);
+                player.linearVelocity = new Vector2(player.linearVelocity.x, 0);
             }
         }
+
 
     }
 
