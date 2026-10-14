@@ -1,3 +1,4 @@
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,10 +12,11 @@ public class PlayerMovement : MonoBehaviour
     [Header("Movement")]
     private float horizontalMovement;
     private float speed = 5;
+
+    [Header("Jumping")]
     private float jumpingPower = 5;
     private const float HALF_JUMP_POWER = 0.5f;
-
-
+    private bool isJumping;
 
     void Start()
     {
@@ -26,6 +28,8 @@ public class PlayerMovement : MonoBehaviour
     {
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
+        isTouchingGround();
+
     }
 
     public void move(InputAction.CallbackContext context)
@@ -35,21 +39,52 @@ public class PlayerMovement : MonoBehaviour
 
     public void jump(InputAction.CallbackContext context)
     {
-
-        if (context.performed)
+        if (isTouchingGround() && !isJumping)
         {
-            player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
-        }
+            isJumping = true;
 
-        else if (context.canceled)
-        {
+            if (context.performed)
+            {
+                player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
+            }
+            else if (context.canceled)
+            {
             player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower * HALF_JUMP_POWER);
+            }
         }
 
     }
 
     public bool isTouchingGround()
     {
-        return false;
+        isJumping = false;
+        float boxWidth = GetComponent<BoxCollider2D>().size.x;
+        float boxHeight = 0.2f;
+        Vector2 positionOfBox = new Vector2(groundCheck.position.x, groundCheck.position.y - GetComponent<BoxCollider2D>().size.y / 2);
+        Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
+        return Physics2D.OverlapBox(positionOfBox, squareHitBox,0, groundLayer);
+    }
+
+
+    //uniquement pour visualier les hitbox on peut le supprimer!
+    private void OnDrawGizmos()
+    {
+        if (groundCheck == null) return;
+
+        BoxCollider2D boxCol = GetComponent<BoxCollider2D>();
+        if (boxCol != null)
+        {
+            // 1. Même taille que dans isTouchingGround()
+            float boxWidth = boxCol.size.x;
+            float boxHeight = 0.2f;
+            Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
+
+            // 2. Exactement la même position que dans isTouchingGround()
+            Vector2 positionOfBox = new Vector2(groundCheck.position.x, groundCheck.position.y - boxCol.size.y / 2);
+
+            // 3. Définit la couleur et dessine le cube au bon endroit
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireCube(positionOfBox, squareHitBox);
+        }
     }
 }
