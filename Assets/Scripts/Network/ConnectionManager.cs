@@ -183,13 +183,34 @@ public class ConnectionManager : MonoBehaviour
     // TODO 6.1 : dans Start(), brancher ta méthode de vérification
     //   → NetworkManager.Singleton.ConnectionApprovalCallback = ...
     //   (rappel : "Connection Approval" doit être coché sur le NetworkManager)
-
+    void Start()
+    {
+        NetworkManager.Singleton.ConnectionApprovalCallback = VerifierConnexion;
+        NetworkManager.Singleton.OnClientDisconnectCallback += QuandClientDeconnecte;
+    }
     // TODO 6.2 : méthode VerifierConnexion(ConnectionApprovalRequest, ConnectionApprovalResponse)
+    void VerifierConnexion(NetworkManager.ConnectionApprovalRequest requete, NetworkManager.ConnectionApprovalResponse reponse)
+    {
     //   - partie pleine ? → nombre de ConnectedClientsIds >= MaxJoueurs
+    bool partiePleine = NetworkManager.Singleton.ConnectedClientsIds.Count >= MaxJoueurs;
     //   - Approved = ni pleine, ni déjà lancée
+    reponse.Approved = !partiePleine && !partieLancee;
     //   - Reason = message lisible selon le cas (sinon null)
+    if (partiePleine)
+        {
+            reponse.Reason = "La partie est pleine.";
+        }
+    else if (partieLancee)
+        {
+            reponse.Reason = "La partie a déja commencé.";
+        }
+    else
+        {
+            reponse.Reason = null;
+        }
     //   - CreatePlayerObject = false  (les personnages, c'est la partie B, sur la carte)
-
+    reponse.CreatePlayerObject = false;
+    }
     // ✅ Test : 5 joueurs dans Play Mode → le 5e est refusé
 
 
@@ -198,16 +219,34 @@ public class ConnectionManager : MonoBehaviour
     // =====================================================================
 
     // TODO 7.1 : dans Start(), s'abonner à NetworkManager.Singleton.OnClientDisconnectCallback
-
     // TODO 7.2 : méthode QuandClientDeconnecte(ulong clientId)
-    //   - ne rien faire si on est l'hôte, ou si ce n'est pas NOUS qui sommes déconnectés
-    //     (indice : IsServer, LocalClientId)
-    //   - lire la raison → NetworkManager.Singleton.DisconnectReason
-    //     (vide → message par défaut "Connexion perdue avec l'hôte")
-    //   - déclencher OnErreur avec la raison
-
+    void QuandClientDeconnecte(ulong clientId)
+    {
+        //   - ne rien faire si on est l'hôte, ou si ce n'est pas NOUS qui sommes déconnectés
+        //     (indice : IsServer, LocalClientId)
+        if (NetworkManager.Singleton.IsServer || clientId != NetworkManager.Singleton.LocalClientId)
+        {
+            return;
+        }
+        //   - lire la raison → NetworkManager.Singleton.DisconnectReason
+        string raison = NetworkManager.Singleton.DisconnectReason;
+        //     (vide → message par défaut "Connexion perdue avec l'hôte")
+        if (string.IsNullOrEmpty(raison))
+        {
+            OnErreur?.Invoke("Connexion perdue avec l'hôte.");
+            return;
+        }
+        //   - déclencher OnErreur avec la raison
+        OnErreur?.Invoke(raison);
+    }
     // TODO 7.3 : dans OnDestroy(), se désabonner (si NetworkManager.Singleton n'est pas null)
-
+    void OnDestroy()
+    {
+        if (NetworkManager.Singleton != null)
+        {
+            NetworkManager.Singleton.OnClientDisconnectCallback -= QuandClientDeconnecte;
+        }
+    }
     // ✅ Test : le 5e joueur voit "La partie est pleine" dans l'UI
 
 
