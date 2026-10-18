@@ -44,7 +44,7 @@ public class ConnectionManager : MonoBehaviour
     public const string SceneJeu = "Game";
 
     //constante de la scène de menu
-    public const string SceneMenu = "Menu";    
+    public const string SceneMenu = "MainMenu";    
     //constante avec le minimum de joueurs
     public const int MinJoueurs = 2;
 
@@ -125,9 +125,6 @@ public class ConnectionManager : MonoBehaviour
         //   g) déclencher OnCodePret avec le code (+ Debug.Log pour tester)
         Debug.Log("Code de la partie : " + CodePartie);
         OnCodePret?.Invoke(CodePartie);
-        //   h) charger la scène du lobby POUR TOUT LE MONDE
-        NetworkManager.Singleton.SceneManager.LoadScene(SceneLobby, LoadSceneMode.Single);
-        //      ⚠️ pas SceneManager.LoadScene de Unity : celui-là ne charge que chez soi
     }
     
     catch(Exception e)
