@@ -8,6 +8,7 @@ using Unity.Services.Relay;
 using Unity.Services.Relay.Models;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using System.Collections.Generic;
 
 // Rôle : seul point d'entrée du réseau AVANT la partie.
 // L'UI appelle ses méthodes publiques et écoute ses événements.
@@ -39,6 +40,14 @@ public class ConnectionManager : MonoBehaviour
     // ÉTAPE 2 — Constantes, état et événements pour l'UI
     // =====================================================================
 
+    //constante de la scène de jeu
+    public const string SceneJeu = "Game";
+
+    //constante de la scène de menu
+    public const string SceneMenu = "Menu";    
+    //constante avec le minimum de joueurs
+    public const int MinJoueurs = 2;
+
     // TODO 2.1 : constante MaxJoueurs = 4
     public const int MaxJoueurs = 4;
     // TODO 2.2 : constante avec le nom EXACT de la scène du lobby (majuscules comprises)
@@ -52,6 +61,9 @@ public class ConnectionManager : MonoBehaviour
     public event Action<string> OnCodePret;
     //   - OnErreur    → un message d'erreur lisible par un joueur
     public event Action<string> OnErreur;
+
+    //message du retour au menu
+    public string MessageRetour {get; private set;}
 
 
     // =====================================================================
@@ -109,6 +121,7 @@ public class ConnectionManager : MonoBehaviour
             OnErreur?.Invoke("Impossible de démarrer la partie.");
             return;
         }
+        NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += QuandSceneChargee;
         //   g) déclencher OnCodePret avec le code (+ Debug.Log pour tester)
         Debug.Log("Code de la partie : " + CodePartie);
         OnCodePret?.Invoke(CodePartie);
@@ -233,11 +246,11 @@ public class ConnectionManager : MonoBehaviour
         //     (vide → message par défaut "Connexion perdue avec l'hôte")
         if (string.IsNullOrEmpty(raison))
         {
-            OnErreur?.Invoke("Connexion perdue avec l'hôte.");
+            RetourMenu("Connexion perdue avec l'hôte.");
             return;
         }
         //   - déclencher OnErreur avec la raison
-        OnErreur?.Invoke(raison);
+        RetourMenu(raison);
     }
     // TODO 7.3 : dans OnDestroy(), se désabonner (si NetworkManager.Singleton n'est pas null)
     void OnDestroy()
@@ -256,8 +269,47 @@ public class ConnectionManager : MonoBehaviour
 
     // TODO 8.1 : LancerPartie() — hôte seulement, 2 joueurs minimum,
     //            PartieLancee = true, charger la scène de jeu pour tous
+    public void LancerPartie()
+    {
+        if (!NetworkManager.Singleton.IsHost) {return;}
+        if (NetworkManager.Singleton.ConnectedClientsIds.Count < MinJoueurs)
+        {
+            OnErreur?.Invoke("Il n'y a pas assez de joueurs pour lancer une partie.");
+            return;
+        }
+        // si tout va bien, on lance
+        partieLancee = true;
+        NetworkManager.Singleton.SceneManager.LoadScene(SceneJeu, LoadSceneMode.Single);
+    }
     // TODO 8.2 : événement OnCarteChargee pour la partie B
     //            (indice : NetworkManager.Singleton.SceneManager.OnLoadEventCompleted)
-    // TODO 8.3 : Quitter() — Shutdown() puis retour au menu
-    // TODO 8.4 : si l'hôte quitte → les clients reviennent au menu (événement OnRetourMenu)
+    public event Action<List<ulong>> OnMapChargee;
+    void QuandSceneChargee(string nomScene, LoadSceneMode mode, List<ulong> clientsCharges, List<ulong> clientsEnRetard)             
+    {
+        if (nomScene != SceneJeu) {return;}
+        OnMapChargee?.Invoke(clientsCharges);
+    }
+    
+    public void Quitter()
+    {
+        RetourMenu();
+    }
+
+    void RetourMenu(string message = null)
+    {
+        MessageRetour = message;
+        if (NetworkManager.Singleton.SceneManager != null)
+        {
+            NetworkManager.Singleton.SceneManager.OnLoadEventCompleted -= QuandSceneChargee;
+        }
+        if (NetworkManager.Singleton.IsListening)
+        {
+            NetworkManager.Singleton.Shutdown();
+        }
+        CodePartie = null;
+        partieLancee = false;
+        //load la scene du menu avec le scene manager
+        //  vu que le networkmanager est shutdown
+        SceneManager.LoadScene(SceneMenu);
+    }
 }
