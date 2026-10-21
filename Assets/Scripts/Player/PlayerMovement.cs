@@ -14,9 +14,10 @@ public class PlayerMovement : MonoBehaviour
     private float speed = 5;
 
     [Header("Jumping")]
-    private float jumpingPower = 5;
-    private const float HALF_JUMP_POWER = 0.5f;
-    private bool isJumping;
+    private float jumpingPower = 7.5f;
+
+    [Header("Crouching")]
+    private float crouchingMultiplier = 0.5f;
 
     void Start()
     {
@@ -39,40 +40,67 @@ public class PlayerMovement : MonoBehaviour
 
     public void jump(InputAction.CallbackContext context)
     {
-
-        if (isTouchingGround()) { 
-        isJumping = true;
-
+        if (isTouchingGround()) 
+        { 
             if (context.performed)
             {
                 player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
-                isJumping = false;
             }
-
         }
-        else if(!isTouchingGround() && player.linearVelocity.y > 0)
+    }
+
+    public void down(InputAction.CallbackContext context)
+    {
+        if (!isTouchingGround())
         {
-            if (context.canceled)
+            if (context.performed)
             {
-                player.linearVelocity = new Vector2(player.linearVelocity.x, 0);
+                player.linearVelocity = new Vector2(player.linearVelocity.x, -1 * jumpingPower);
             }
         }
+    }
 
-
+    public void crouch(InputAction.CallbackContext context)
+    {
+        if (context.performed && !isTouchingGround())
+        {
+            transform.localScale = new Vector2(transform.localScale.x, transform.localScale.y * crouchingMultiplier);
+        }
+        if (context.performed && isTouchingGround())
+        {
+            transform.localScale = new Vector2(transform.localScale.x, transform.localScale.y * crouchingMultiplier);
+            player.position = new Vector2(player.position.x, player.position.y  - transform.localScale.y/2);
+        }
+        if (context.canceled)
+        {
+            transform.localScale = new Vector2(transform.localScale.x, transform.localScale.y / crouchingMultiplier);
+        }
     }
 
     public bool isTouchingGround()
     {
-        isJumping = false;
-        float boxWidth = GetComponent<BoxCollider2D>().size.x;
+        float boxWidth = transform.localScale.x - 0.2f;
         float boxHeight = 0.2f;
-        Vector2 positionOfBox = new Vector2(groundCheck.position.x, groundCheck.position.y - GetComponent<BoxCollider2D>().size.y / 2);
+        Vector2 positionOfBox = new Vector2(transform.position.x, transform.position.y - transform.localScale.y / 2);
         Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
         return Physics2D.OverlapBox(positionOfBox, squareHitBox,0, groundLayer);
     }
 
 
-    //uniquement pour visualier les hitbox on peut le supprimer!
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     private void OnDrawGizmos()
     {
         if (groundCheck == null) return;
@@ -80,15 +108,15 @@ public class PlayerMovement : MonoBehaviour
         BoxCollider2D boxCol = GetComponent<BoxCollider2D>();
         if (boxCol != null)
         {
-            // 1. Même taille que dans isTouchingGround()
-            float boxWidth = boxCol.size.x;
+            // Taille de la boîte visuelle (prend en compte le scale du transform)
+            float boxWidth = transform.localScale.x - 0.2f;
             float boxHeight = 0.2f;
             Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
 
-            // 2. Exactement la même position que dans isTouchingGround()
-            Vector2 positionOfBox = new Vector2(groundCheck.position.x, groundCheck.position.y - boxCol.size.y / 2);
+            // Position exacte de la boîte de détection sous les pieds
+            Vector2 positionOfBox = new Vector2(transform.position.x, transform.position.y - transform.localScale.y/2);
 
-            // 3. Définit la couleur et dessine le cube au bon endroit
+            // Couleur et dessin du Gizmo
             Gizmos.color = Color.green;
             Gizmos.DrawWireCube(positionOfBox, squareHitBox);
         }
