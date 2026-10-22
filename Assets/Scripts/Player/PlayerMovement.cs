@@ -1,8 +1,9 @@
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Unity.Netcode;
 
-public class PlayerMovement : MonoBehaviour
+public class PlayerMovement : NetworkBehaviour
 {
 
     [SerializeField] private Rigidbody2D player;
@@ -26,6 +27,10 @@ public class PlayerMovement : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (!IsOwner)
+        {
+            return;
+        }
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
         isTouchingGround();
@@ -34,12 +39,20 @@ public class PlayerMovement : MonoBehaviour
 
     public void move(InputAction.CallbackContext context)
     {
+        if (!IsOwner)
+        {
+            return;
+        }
+
         horizontalMovement = context.ReadValue<Vector2>().x;
     }
 
     public void jump(InputAction.CallbackContext context)
     {
-
+        if (!IsOwner)
+        {
+            return;
+        }
         if (isTouchingGround()) { 
         isJumping = true;
 
