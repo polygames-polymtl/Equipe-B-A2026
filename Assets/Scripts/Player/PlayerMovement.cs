@@ -14,9 +14,10 @@ public class PlayerMovement : NetworkBehaviour
     private float speed = 5;
 
     [Header("Jumping")]
-    private float jumpingPower = 5;
-    private const float HALF_JUMP_POWER = 0.5f;
-    private bool isJumping;
+    private float jumpingPower = 7.5f;
+
+    [Header("Crouching")]
+    private float crouchingMultiplier = 0.5f;
 
     public override void OnNetworkSpawn()
     {
@@ -69,39 +70,85 @@ public class PlayerMovement : NetworkBehaviour
 
         if (isTouchingGround())
         {
-            isJumping = true;
-
             if (context.performed)
             {
                 player.linearVelocity =
                     new Vector2(player.linearVelocity.x, jumpingPower);
-
-                isJumping = false;
             }
         }
-        else if (!isTouchingGround() && player.linearVelocity.y > 0)
+    }
+
+    public void down(InputAction.CallbackContext context)
+    {
+        if (!IsOwner)
         {
-            if (context.canceled)
+            return;
+        }
+
+        if (!isTouchingGround())
+        {
+            if (context.performed)
             {
                 player.linearVelocity =
-                    new Vector2(player.linearVelocity.x, 0);
+                    new Vector2(player.linearVelocity.x, -1 * jumpingPower);
             }
+        }
+    }
+
+    public void crouch(InputAction.CallbackContext context)
+    {
+        if (!IsOwner)
+        {
+            return;
+        }
+
+        if (context.performed && !isTouchingGround())
+        {
+            transform.localScale =
+                new Vector2(
+                    transform.localScale.x,
+                    transform.localScale.y * crouchingMultiplier
+                );
+        }
+
+        if (context.performed && isTouchingGround())
+        {
+            transform.localScale =
+                new Vector2(
+                    transform.localScale.x,
+                    transform.localScale.y * crouchingMultiplier
+                );
+
+            player.position =
+                new Vector2(
+                    player.position.x,
+                    player.position.y - transform.localScale.y / 2
+                );
+        }
+
+        if (context.canceled)
+        {
+            transform.localScale =
+                new Vector2(
+                    transform.localScale.x,
+                    transform.localScale.y / crouchingMultiplier
+                );
         }
     }
 
     public bool isTouchingGround()
     {
-        isJumping = false;
-
-        float boxWidth = GetComponent<BoxCollider2D>().size.x;
+        float boxWidth = transform.localScale.x - 0.2f;
         float boxHeight = 0.2f;
 
-        Vector2 positionOfBox = new Vector2(
-            groundCheck.position.x,
-            groundCheck.position.y - GetComponent<BoxCollider2D>().size.y / 2
-        );
+        Vector2 positionOfBox =
+            new Vector2(
+                transform.position.x,
+                transform.position.y - transform.localScale.y / 2
+            );
 
-        Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
+        Vector2 squareHitBox =
+            new Vector2(boxWidth, boxHeight);
 
         return Physics2D.OverlapBox(
             positionOfBox,
@@ -111,8 +158,6 @@ public class PlayerMovement : NetworkBehaviour
         );
     }
 
-    // Uniquement pour visualiser la hitbox.
-    // Peut être supprimé si vous n'en avez plus besoin.
     private void OnDrawGizmos()
     {
         if (groundCheck == null)
@@ -124,14 +169,17 @@ public class PlayerMovement : NetworkBehaviour
 
         if (boxCol != null)
         {
-            float boxWidth = boxCol.size.x;
+            float boxWidth = transform.localScale.x - 0.2f;
             float boxHeight = 0.2f;
-            Vector2 squareHitBox = new Vector2(boxWidth, boxHeight);
 
-            Vector2 positionOfBox = new Vector2(
-                groundCheck.position.x,
-                groundCheck.position.y - boxCol.size.y / 2
-            );
+            Vector2 squareHitBox =
+                new Vector2(boxWidth, boxHeight);
+
+            Vector2 positionOfBox =
+                new Vector2(
+                    transform.position.x,
+                    transform.position.y - transform.localScale.y / 2
+                );
 
             Gizmos.color = Color.green;
             Gizmos.DrawWireCube(positionOfBox, squareHitBox);
