@@ -1,26 +1,41 @@
+using System.Collections;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
+using UnityEngine.Events;
 
 public class PlayerMovement : NetworkBehaviour
 {
     [SerializeField] private Rigidbody2D player;
-    [SerializeField] private Transform groundCheck;
-    [SerializeField] private LayerMask groundLayer;
+    [SerializeField] private Collider2D myCollider2D;
+
+    [Header("Player")]
+    private float characterHeight;
 
     [Header("Movement")]
     private float horizontalMovement;
-    private float speed = 5;
+    public float speed = 5f;
+    private bool isFacingRight;
 
     [Header("Jumping")]
-    private float jumpingPower = 7.5f;
+    public float jumpingPower = 15f;
+    public float fallingSpeed = 10f;
+    private bool canFastFall;
+    private byte numberOfJumps = 3;
+
+    [Header("Ground Check")]
+    [SerializeField] private Transform groundCheck;
+    [SerializeField] private LayerMask groundLayer;
+    [SerializeField] private LayerMask platformLayer;
+    public Vector2 groundCheckSize = new Vector2(0.5f, 0.5f);
 
     [Header("Crouching")]
     private float crouchingMultiplier = 0.5f;
 
     public override void OnNetworkSpawn()
     {
+        base.OnNetworkSpawn();
         if (!IsOwner)
         {
             return;
@@ -28,14 +43,26 @@ public class PlayerMovement : NetworkBehaviour
 
         PlayerInput playerInput = GetComponent<PlayerInput>();
 
-        playerInput.SwitchCurrentControlScheme(
-            "Keyboard&Mouse",
-            Keyboard.current,
-            Mouse.current
-        );
+        if (playerInput != null)
+        {
+            playerInput.SwitchCurrentControlScheme(
+                "Keyboard&Mouse",
+                Keyboard.current,
+                Mouse.current
+            );
 
-        playerInput.ActivateInput();
-        playerInput.SwitchCurrentActionMap("Player");
+            playerInput.ActivateInput();
+            playerInput.SwitchCurrentActionMap("Player");
+        }
+    }
+
+    void Start()
+    {
+        if (myCollider2D == null)
+        {
+            myCollider2D = GetComponent<Collider2D>();
+        }
+        characterHeight = transform.lossyScale.y;
     }
 
     void Update()
@@ -45,144 +72,121 @@ public class PlayerMovement : NetworkBehaviour
             return;
         }
 
-        player.linearVelocity =
-            new Vector2(horizontalMovement * speed, player.linearVelocity.y);
+        player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
-        isTouchingGround();
-    }
-
-    public void move(InputAction.CallbackContext context)
-    {
-        if (!IsOwner)
+        IsTouchingGround();
+        IsTouchingPlatform();
+        if (!IsTouchingPlatform())
         {
-            return;
+            myCollider2D.isTrigger = false;
         }
 
+        FlipCharacter();
+    }
+
+    public void Move(InputAction.CallbackContext context)
+    {
+        if (!IsOwner) return;
         horizontalMovement = context.ReadValue<Vector2>().x;
     }
 
-    public void jump(InputAction.CallbackContext context)
+    public void Jump(InputAction.CallbackContext context)
     {
-        if (!IsOwner)
-        {
-            return;
-        }
+        if (!IsOwner) return;
 
-        if (isTouchingGround())
+        if (context.performed && (numberOfJumps > 0))
+        {
+            player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
+            numberOfJumps--;
+            canFastFall = true;
+        }
+        else if (IsTouchingGround() || IsTouchingPlatform())
+        {
+            numberOfJumps = 3;
+        }
+    }
+
+    public void Down(InputAction.CallbackContext context)
+    {
+        if (!IsOwner) return;
+
+        if (!IsTouchingGround() && canFastFall)
         {
             if (context.performed)
             {
-                player.linearVelocity =
-                    new Vector2(player.linearVelocity.x, jumpingPower);
+                player.linearVelocity = new Vector2(player.linearVelocity.x, -fallingSpeed);
+            }
+            else if (context.canceled)
+            {
+                player.linearVelocity = new Vector2(player.linearVelocity.x, -fallingSpeed * 0.6f);
+                canFastFall = false;
             }
         }
     }
 
-    public void down(InputAction.CallbackContext context)
+    public void Crouch(InputAction.CallbackContext context)
     {
-        if (!IsOwner)
-        {
-            return;
-        }
+        if (!IsOwner) return;
 
-        if (!isTouchingGround())
+        if (context.performed)
         {
-            if (context.performed)
+            transform.localScale = new Vector2(transform.localScale.x, transform.localScale.y * crouchingMultiplier);
+            player.position = new Vector2(player.position.x, player.position.y - characterHeight / 2);
+        }
+        else if (context.canceled)
+        {
+            transform.localScale = new Vector2(transform.localScale.x, transform.localScale.y / crouchingMultiplier);
+            player.position = new Vector2(player.position.x, player.position.y + characterHeight / 2);
+        }
+    }
+
+    public bool IsTouchingGround()
+    {
+        if (groundCheck == null) return false;
+        return Physics2D.OverlapBox(groundCheck.position, groundCheckSize, 0, groundLayer);
+    }
+
+    public bool IsTouchingPlatform()
+    {
+        if (groundCheck == null) return false;
+        return Physics2D.OverlapBox(groundCheck.position, groundCheckSize, 0, platformLayer);
+    }
+
+    public void FlipCharacter()
+    {
+        if ((isFacingRight && horizontalMovement < 0) || (!isFacingRight && horizontalMovement > 0))
+        {
+            isFacingRight = !isFacingRight;
+            Vector3 ls = transform.localScale;
+            ls.x = -ls.x;
+            transform.localScale = ls;
+        }
+    }
+
+    public void PhaseThroughPlatform(InputAction.CallbackContext context)
+    {
+        if (!IsOwner) return;
+
+        if (myCollider2D != null)
+        {
+            if (IsTouchingPlatform())
             {
-                player.linearVelocity =
-                    new Vector2(player.linearVelocity.x, -1 * jumpingPower);
+                if (context.performed)
+                {
+                    myCollider2D.isTrigger = true;
+                }
             }
         }
     }
 
-    public void crouch(InputAction.CallbackContext context)
+    private void OnDrawGizmosSelected()
     {
-        if (!IsOwner)
+        if (!IsOwner) return;
+
+        Gizmos.color = Color.red;
+        if (groundCheck != null)
         {
-            return;
-        }
-
-        if (context.performed && !isTouchingGround())
-        {
-            transform.localScale =
-                new Vector2(
-                    transform.localScale.x,
-                    transform.localScale.y * crouchingMultiplier
-                );
-        }
-
-        if (context.performed && isTouchingGround())
-        {
-            transform.localScale =
-                new Vector2(
-                    transform.localScale.x,
-                    transform.localScale.y * crouchingMultiplier
-                );
-
-            player.position =
-                new Vector2(
-                    player.position.x,
-                    player.position.y - transform.localScale.y / 2
-                );
-        }
-
-        if (context.canceled)
-        {
-            transform.localScale =
-                new Vector2(
-                    transform.localScale.x,
-                    transform.localScale.y / crouchingMultiplier
-                );
-        }
-    }
-
-    public bool isTouchingGround()
-    {
-        float boxWidth = transform.localScale.x - 0.2f;
-        float boxHeight = 0.2f;
-
-        Vector2 positionOfBox =
-            new Vector2(
-                transform.position.x,
-                transform.position.y - transform.localScale.y / 2
-            );
-
-        Vector2 squareHitBox =
-            new Vector2(boxWidth, boxHeight);
-
-        return Physics2D.OverlapBox(
-            positionOfBox,
-            squareHitBox,
-            0,
-            groundLayer
-        );
-    }
-
-    private void OnDrawGizmos()
-    {
-        if (groundCheck == null)
-        {
-            return;
-        }
-
-        BoxCollider2D boxCol = GetComponent<BoxCollider2D>();
-
-        if (boxCol != null)
-        {
-            float boxWidth = transform.localScale.x - 0.2f;
-            float boxHeight = 0.2f;
-
-            Vector2 squareHitBox =
-                new Vector2(boxWidth, boxHeight);
-
-            Vector2 positionOfBox =
-                new Vector2(
-                    transform.position.x,
-                    transform.position.y - transform.localScale.y / 2
-                );
-
-            Gizmos.color = Color.green;
-            Gizmos.DrawWireCube(positionOfBox, squareHitBox);
+            Gizmos.DrawWireCube(groundCheck.position, groundCheckSize);
         }
     }
 }
