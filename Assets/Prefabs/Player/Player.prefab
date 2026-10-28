@@ -328,6 +328,10 @@ MonoBehaviour:
       m_Calls: []
     m_ActionId: 9caa3d8a-6b2f-4e8e-8bad-6ede561bd9be
     m_ActionName: UI/TrackedDeviceOrientation
+  - m_PersistentCalls:
+      m_Calls: []
+    m_ActionId: 4af9f447-ca96-4515-aa97-11d888f308ce
+    m_ActionName: 'Player/Down[/Keyboard/s]'
   m_NeverAutoSwitchControlSchemes: 0
   m_DefaultControlScheme: 
   m_DefaultActionMap: 
@@ -349,7 +353,7 @@ MonoBehaviour:
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
-  Ownership: 1
+  Ownership: 8
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
   m_InScenePlaced: 0
@@ -374,10 +378,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: '::'
   ShowTopMostFoldoutHeaderGroup: 1
   player: {fileID: 1760513642903511700}
+  myCollider2D: {fileID: 0}
+  speed: 5
+  jumpingPower: 15
+  fallingSpeed: 10
   groundCheck: {fileID: 566087227812965311}
   groundLayer:
     serializedVersion: 2
     m_Bits: 64
+  platformLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  groundCheckSize: {x: 0.5, y: 0.5}
 --- !u!114 &2316231507391893359
 MonoBehaviour:
   m_ObjectHideFlags: 0
