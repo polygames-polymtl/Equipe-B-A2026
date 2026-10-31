@@ -30,16 +30,22 @@ public class PlayerMovement : NetworkBehaviour
     [SerializeField] private LayerMask platformLayer;
     public Vector2 groundCheckSize = new Vector2(0.5f, 0.5f);
 
+    [Header("Wall Check")]
+    [SerializeField] private Transform wallCheck;
+    [SerializeField] private LayerMask wallLayer;
+    public Vector2 wallCheckSize = new Vector2(0.5f, 0.5f);
+
+    [Header("Wall Movement")]
+    public float wallSlideSpeed = 2f;
+
     [Header("Crouching")]
     private float crouchingMultiplier = 0.5f;
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        if (!IsOwner)
-        {
-            return;
-        }
+
+        //if (!IsOwner) return;
 
         PlayerInput playerInput = GetComponent<PlayerInput>();
 
@@ -67,10 +73,7 @@ public class PlayerMovement : NetworkBehaviour
 
     void Update()
     {
-        if (!IsOwner)
-        {
-            return;
-        }
+        //if (!IsOwner) return;
 
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
@@ -80,19 +83,22 @@ public class PlayerMovement : NetworkBehaviour
         {
             myCollider2D.isTrigger = false;
         }
-
+        if (IsTouchingWall())
+        {
+            WallSlide();
+        }
         FlipCharacter();
     }
 
     public void Move(InputAction.CallbackContext context)
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
         horizontalMovement = context.ReadValue<Vector2>().x;
     }
 
     public void Jump(InputAction.CallbackContext context)
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
 
         if (context.performed && (numberOfJumps > 0))
         {
@@ -100,7 +106,7 @@ public class PlayerMovement : NetworkBehaviour
             numberOfJumps--;
             canFastFall = true;
         }
-        else if (IsTouchingGround() || IsTouchingPlatform())
+        else if (IsTouchingGround() || IsTouchingPlatform() || IsTouchingWall())
         {
             numberOfJumps = 3;
         }
@@ -108,7 +114,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void Down(InputAction.CallbackContext context)
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
 
         if (!IsTouchingGround() && canFastFall)
         {
@@ -126,7 +132,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void Crouch(InputAction.CallbackContext context)
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
 
         if (context.performed)
         {
@@ -165,7 +171,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void PhaseThroughPlatform(InputAction.CallbackContext context)
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
 
         if (myCollider2D != null)
         {
@@ -179,14 +185,39 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
+    public bool IsTouchingWall()
+    {
+        if (wallCheck == null) return false;
+        return Physics2D.OverlapBox(wallCheck.position, wallCheckSize, 0, wallLayer);
+
+    }
+
+    public void WallSlide()
+    {
+        //if (!IsOwner) return;
+        if (IsTouchingWall())
+        {
+            player.linearVelocity = new Vector2(player.linearVelocity.x, -wallSlideSpeed);
+        }
+        else
+        {
+            player.linearVelocity = new Vector2(player.linearVelocity.x, -fallingSpeed);
+        }
+    }
+
     private void OnDrawGizmosSelected()
     {
-        if (!IsOwner) return;
+        //if (!IsOwner) return;
 
         Gizmos.color = Color.red;
         if (groundCheck != null)
         {
             Gizmos.DrawWireCube(groundCheck.position, groundCheckSize);
+        }
+        Gizmos.color = Color.blue;
+        if (wallCheck != null)
+        {
+            Gizmos.DrawWireCube(wallCheck.position, wallCheckSize);
         }
     }
 }
