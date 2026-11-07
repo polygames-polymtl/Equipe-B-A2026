@@ -45,21 +45,18 @@ public class PlayerMovement : NetworkBehaviour
     {
         base.OnNetworkSpawn();
 
-        //if (!IsOwner) return;
-
         PlayerInput playerInput = GetComponent<PlayerInput>();
+        if (playerInput == null) return;
 
-        if (playerInput != null)
+        if (!IsOwner)
         {
-            playerInput.SwitchCurrentControlScheme(
-                "Keyboard&Mouse",
-                Keyboard.current,
-                Mouse.current
-            );
-
-            playerInput.ActivateInput();
-            playerInput.SwitchCurrentActionMap("Player");
+            playerInput.enabled = false;
+            return;
         }
+
+        playerInput.enabled = true;
+        playerInput.SwitchCurrentControlScheme("Keyboard&Mouse", Keyboard.current, Mouse.current);
+        playerInput.SwitchCurrentActionMap("Player");
     }
 
     void Start()
@@ -73,7 +70,7 @@ public class PlayerMovement : NetworkBehaviour
 
     void Update()
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
 
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
@@ -92,13 +89,13 @@ public class PlayerMovement : NetworkBehaviour
 
     public void Move(InputAction.CallbackContext context)
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
         horizontalMovement = context.ReadValue<Vector2>().x;
     }
 
     public void Jump(InputAction.CallbackContext context)
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
 
         if (context.performed && (numberOfJumps > 0))
         {
@@ -114,7 +111,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void Down(InputAction.CallbackContext context)
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
 
         if (!IsTouchingGround() && canFastFall)
         {
@@ -132,7 +129,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void Crouch(InputAction.CallbackContext context)
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
 
         if (context.performed)
         {
@@ -171,7 +168,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void PhaseThroughPlatform(InputAction.CallbackContext context)
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
 
         if (myCollider2D != null)
         {
@@ -194,7 +191,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void WallSlide()
     {
-        //if (!IsOwner) return;
+        if (!IsOwner) return;
         if (IsTouchingWall())
         {
             player.linearVelocity = new Vector2(player.linearVelocity.x, -wallSlideSpeed);
