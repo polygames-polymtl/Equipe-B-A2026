@@ -83,7 +83,7 @@ public class PlayerMovement : NetworkBehaviour
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
         IsTouchingGround();
-        IsTouchingPlatform()
+        IsTouchingPlatform();
 
         if (!IsTouchingPlatform())
         {
