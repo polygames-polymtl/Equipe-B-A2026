@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -41,6 +41,13 @@ public class PlayerMovement : NetworkBehaviour
     [Header("Crouching")]
     private float crouchingMultiplier = 0.5f;
 
+    [Header("Dash")]
+    public float dashSpeed = 20f;
+    public float dashDuration = 0.3f;
+    public float dashCooldown = 0.5f;
+    private bool canDash = true;
+    private bool isDashing;
+
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
@@ -71,11 +78,13 @@ public class PlayerMovement : NetworkBehaviour
     void Update()
     {
         if (!IsOwner) return;
+        if (isDashing) return; // the dash controls the velocity while it lasts
 
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
         IsTouchingGround();
-        IsTouchingPlatform();
+        IsTouchingPlatform()
+
         if (!IsTouchingPlatform())
         {
             myCollider2D.isTrigger = false;
@@ -85,6 +94,7 @@ public class PlayerMovement : NetworkBehaviour
             WallSlide();
         }
         FlipCharacter();
+
     }
 
     public void Move(InputAction.CallbackContext context)
@@ -180,6 +190,35 @@ public class PlayerMovement : NetworkBehaviour
                 }
             }
         }
+    }
+
+    public void Dash(InputAction.CallbackContext context)
+    {
+        if (!IsOwner) return;
+
+        if (context.performed && canDash && !isDashing && (IsTouchingGround() || IsTouchingPlatform()))
+        {
+            StartCoroutine(DashRoutine());
+        }
+    }
+
+    private IEnumerator DashRoutine()
+    {
+        canDash = false;
+        isDashing = true;
+
+        float originalGravity = player.gravityScale;
+        player.gravityScale = 0f;
+        player.linearVelocity = new Vector2(horizontalMovement * dashSpeed, 0f);
+
+        yield return new WaitForSeconds(dashDuration);
+
+        player.gravityScale = originalGravity;
+        player.linearVelocity = new Vector2(0f, player.linearVelocity.y);
+        isDashing = false;
+
+        yield return new WaitForSeconds(dashCooldown);
+        canDash = true;
     }
 
     public bool IsTouchingWall()
