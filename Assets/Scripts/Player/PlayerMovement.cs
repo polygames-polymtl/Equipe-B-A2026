@@ -16,7 +16,7 @@ public class PlayerMovement : NetworkBehaviour
     [Header("Movement")]
     private float horizontalMovement;
     public float speed = 5f;
-    private bool isFacingRight;
+    private bool isFacingRight = true;
 
     [Header("Jumping")]
     public float jumpingPower = 15f;
