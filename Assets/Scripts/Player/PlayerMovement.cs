@@ -25,15 +25,15 @@ public class PlayerMovement : NetworkBehaviour
     private byte numberOfJumps = 3;
 
     [Header("Ground Check")]
-    [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
     [SerializeField] private LayerMask platformLayer;
-    public Vector2 groundCheckSize = new Vector2(0.5f, 0.5f);
+    // Thin box under the feet, computed from the collider (independent of the sprite)
+    private const float feetCheckHeight = 0.1f;
 
     [Header("Wall Check")]
-    [SerializeField] private Transform wallCheck;
     [SerializeField] private LayerMask wallLayer;
-    public Vector2 wallCheckSize = new Vector2(0.5f, 0.5f);
+    // Thin box in front of the player, computed from the collider (independent of the sprite)
+    private const float wallCheckWidth = 0.1f;
 
     [Header("Wall Movement")]
     public float wallSlideSpeed = 2f;
@@ -80,15 +80,14 @@ public class PlayerMovement : NetworkBehaviour
         if (!IsOwner) return;
         if (isDashing) return; // the dash controls the velocity while it lasts
 
+        // Refill jumps once actually landed (not on the frame we leave the ground)
+        if ((IsTouchingGround() || IsTouchingPlatform() || IsTouchingWall()) && player.linearVelocity.y <= 0f)
+        {
+            numberOfJumps = 3;
+        }
+
         player.linearVelocity = new Vector2(horizontalMovement * speed, player.linearVelocity.y);
 
-        IsTouchingGround();
-        IsTouchingPlatform();
-
-        if (!IsTouchingPlatform())
-        {
-            myCollider2D.isTrigger = false;
-        }
         if (IsTouchingWall())
         {
             WallSlide();
@@ -112,10 +111,6 @@ public class PlayerMovement : NetworkBehaviour
             player.linearVelocity = new Vector2(player.linearVelocity.x, jumpingPower);
             numberOfJumps--;
             canFastFall = true;
-        }
-        else if (IsTouchingGround() || IsTouchingPlatform() || IsTouchingWall())
-        {
-            numberOfJumps = 3;
         }
     }
 
@@ -153,16 +148,35 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
+    // Box under the feet: bottom of the collider, 90% of its width
+    private void GetFeetBox(out Vector2 center, out Vector2 size)
+    {
+        Bounds b = myCollider2D.bounds;
+        center = new Vector2(b.center.x, b.min.y);
+        size = new Vector2(b.size.x * 0.9f, feetCheckHeight);
+    }
+
+    // Box in front of the player: side of the collider he is facing, 80% of its height
+    private void GetWallBox(out Vector2 center, out Vector2 size)
+    {
+        Bounds b = myCollider2D.bounds;
+        float x = isFacingRight ? b.max.x : b.min.x;
+        center = new Vector2(x, b.center.y);
+        size = new Vector2(wallCheckWidth, b.size.y * 0.8f);
+    }
+
     public bool IsTouchingGround()
     {
-        if (groundCheck == null) return false;
-        return Physics2D.OverlapBox(groundCheck.position, groundCheckSize, 0, groundLayer);
+        if (myCollider2D == null) return false;
+        GetFeetBox(out Vector2 center, out Vector2 size);
+        return Physics2D.OverlapBox(center, size, 0, groundLayer);
     }
 
     public bool IsTouchingPlatform()
     {
-        if (groundCheck == null) return false;
-        return Physics2D.OverlapBox(groundCheck.position, groundCheckSize, 0, platformLayer);
+        if (myCollider2D == null) return false;
+        GetFeetBox(out Vector2 center, out Vector2 size);
+        return Physics2D.OverlapBox(center, size, 0, platformLayer);
     }
 
     public void FlipCharacter()
@@ -179,17 +193,32 @@ public class PlayerMovement : NetworkBehaviour
     public void PhaseThroughPlatform(InputAction.CallbackContext context)
     {
         if (!IsOwner) return;
+        if (!context.performed || myCollider2D == null) return;
 
-        if (myCollider2D != null)
+        // Find the platform under the feet
+        GetFeetBox(out Vector2 center, out Vector2 size);
+        Collider2D platform = Physics2D.OverlapBox(center, size, 0, platformLayer);
+        if (platform != null)
         {
-            if (IsTouchingPlatform())
-            {
-                if (context.performed)
-                {
-                    myCollider2D.isTrigger = true;
-                }
-            }
+            StartCoroutine(DropThroughRoutine(platform));
         }
+    }
+
+    private IEnumerator DropThroughRoutine(Collider2D platform)
+    {
+        // Ignore only this platform (not the ground or the other players)
+        Physics2D.IgnoreCollision(myCollider2D, platform, true);
+
+        // Give the player time to start falling into the platform
+        yield return new WaitForSeconds(0.1f);
+
+        // Wait until the whole body has left the platform before colliding again
+        while (myCollider2D.bounds.Intersects(platform.bounds))
+        {
+            yield return null;
+        }
+
+        Physics2D.IgnoreCollision(myCollider2D, platform, false);
     }
 
     public void Dash(InputAction.CallbackContext context)
@@ -223,9 +252,9 @@ public class PlayerMovement : NetworkBehaviour
 
     public bool IsTouchingWall()
     {
-        if (wallCheck == null) return false;
-        return Physics2D.OverlapBox(wallCheck.position, wallCheckSize, 0, wallLayer);
-
+        if (myCollider2D == null) return false;
+        GetWallBox(out Vector2 center, out Vector2 size);
+        return Physics2D.OverlapBox(center, size, 0, wallLayer);
     }
 
     public void WallSlide()
@@ -245,15 +274,15 @@ public class PlayerMovement : NetworkBehaviour
     {
         //if (!IsOwner) return;
 
+        if (myCollider2D == null) myCollider2D = GetComponent<Collider2D>();
+        if (myCollider2D == null) return;
+
         Gizmos.color = Color.red;
-        if (groundCheck != null)
-        {
-            Gizmos.DrawWireCube(groundCheck.position, groundCheckSize);
-        }
+        GetFeetBox(out Vector2 feetCenter, out Vector2 feetSize);
+        Gizmos.DrawWireCube(feetCenter, feetSize);
+
         Gizmos.color = Color.blue;
-        if (wallCheck != null)
-        {
-            Gizmos.DrawWireCube(wallCheck.position, wallCheckSize);
-        }
+        GetWallBox(out Vector2 wallCenter, out Vector2 wallSize);
+        Gizmos.DrawWireCube(wallCenter, wallSize);
     }
 }
