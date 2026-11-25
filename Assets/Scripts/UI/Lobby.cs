@@ -3,6 +3,8 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using System.Text;
+using System.Linq;
 
 public class LobbyMenu : MonoBehaviour
 {
@@ -19,11 +21,12 @@ public class LobbyMenu : MonoBehaviour
     [SerializeField] private TMP_Text codeText;
     [SerializeField] private TMP_Text pretText;
     [SerializeField] private GameObject lancerButton;
+    [SerializeField] private TMP_Text listeJoueursText;
 
     [Header("Commun")]
     [SerializeField] private TMP_Text messageText;
 
-    // static : survit à un rechargement de la scène
+    // static : survit ï¿½ un rechargement de la scï¿½ne
     private static string codeRejoint;
 
     private bool estPret = false;
@@ -32,15 +35,16 @@ public class LobbyMenu : MonoBehaviour
     {
         if (ConnectionManager.Instance == null)
         {
-            Debug.LogError("Aucun ConnectionManager dans la scène.");
+            Debug.LogError("Aucun ConnectionManager dans la scï¿½ne.");
             return;
         }
 
         ConnectionManager.Instance.OnCodePret += QuandCodePret;
         ConnectionManager.Instance.OnErreur += QuandErreur;
+        ConnectionManager.Instance.OnLobbyModifie += ActualiserLobby;
         NetworkManager.Singleton.OnClientConnectedCallback += QuandClientConnecte;
 
-        // Si on est déjà connecté (scène rechargée), on va direct au lobby
+        // Si on est dï¿½jï¿½ connectï¿½ (scï¿½ne rechargï¿½e), on va direct au lobby
         if (EstConnecte())
         {
             AfficherLobby(CodeActuel());
@@ -53,8 +57,8 @@ public class LobbyMenu : MonoBehaviour
 
     private void OnDestroy()
     {
-        // ConnectionManager survit aux scènes : il faut se désabonner,
-        // sinon il appellera un LobbyMenu détruit
+        // ConnectionManager survit aux scï¿½nes : il faut se dï¿½sabonner,
+        // sinon il appellera un LobbyMenu dï¿½truit
         if (ConnectionManager.Instance != null)
         {
             ConnectionManager.Instance.OnCodePret -= QuandCodePret;
@@ -71,7 +75,7 @@ public class LobbyMenu : MonoBehaviour
 
     public void CreerLobby()
     {
-        AfficherMessage("Création de la partie...");
+        AfficherMessage("Crï¿½ation de la partie...");
         ActiverBoutons(false);
         ConnectionManager.Instance.CreerPartie();
     }
@@ -106,9 +110,52 @@ public class LobbyMenu : MonoBehaviour
 
     public void BasculerPret()
     {
-        // Local seulement : rien côté réseau pour l'instant
-        estPret = !estPret;
-        pretText.text = estPret ? "PAS PRÊT" : "PRÊT";
+        ConnectionManager.Instance.ChangerEtatPret(!estPret);
+    }
+
+    private void ActualiserLobby()
+    {
+        var cm = ConnectionManager.Instance;
+        var nm = NetworkManager.Singleton;
+
+        if (cm == null || nm == null)
+            return;
+
+        StringBuilder texte = new StringBuilder();
+
+        int numero = 1;
+
+        foreach (var joueur in cm.JoueursPrets.OrderBy(j => j.Key))
+        {
+            texte.Append("Joueur " + numero);
+
+            if (joueur.Key == NetworkManager.ServerClientId)
+                texte.Append(" (HÃ´te)");
+
+            if (joueur.Key == nm.LocalClientId)
+                texte.Append(" (Vous)");
+
+            texte.Append(" : ");
+
+            if (joueur.Value)
+                texte.AppendLine("<color=green>PrÃªt</color>");
+            else
+                texte.AppendLine("<color=red>Pas prÃªt</color>");
+
+            numero++;
+        }
+
+        listeJoueursText.text = texte.ToString();
+
+        estPret = cm.JoueursPrets.TryGetValue(
+            nm.LocalClientId, out bool pret) && pret;
+
+        pretText.text = estPret ? "PAS PRÃŠT" : "PRÃŠT";
+
+        lancerButton.SetActive(nm.IsHost);
+
+        lancerButton.GetComponent<Button>().interactable =
+            nm.IsHost && cm.TousLesJoueursPrets;
     }
 
     public void Lancer()
@@ -116,7 +163,7 @@ public class LobbyMenu : MonoBehaviour
         ConnectionManager.Instance.LancerPartie();
     }
 
-    // --- Réactions au réseau ---
+    // --- Rï¿½actions au rï¿½seau ---
 
     private void QuandCodePret(string code)
     {
@@ -125,7 +172,7 @@ public class LobbyMenu : MonoBehaviour
 
     private void QuandClientConnecte(ulong clientId)
     {
-        // Seulement pour le client qui vient de rejoindre, pas pour l'hôte
+        // Seulement pour le client qui vient de rejoindre, pas pour l'hï¿½te
         if (NetworkManager.Singleton.IsHost) return;
         if (clientId != NetworkManager.Singleton.LocalClientId) return;
 
@@ -156,12 +203,15 @@ public class LobbyMenu : MonoBehaviour
     private void AfficherLobby(string code)
     {
         codeText.text = "CODE : " + code;
-        estPret = false;
-        pretText.text = "PRÊT";
-        lancerButton.SetActive(NetworkManager.Singleton.IsHost);
+
         AfficherMessage("");
+
         subMenuPanel.SetActive(false);
         lobbyPanel.SetActive(true);
+
+        ActualiserLobby();
+
+        ConnectionManager.Instance.DemanderEtatLobby();
     }
 
     private void AfficherSousMenu()

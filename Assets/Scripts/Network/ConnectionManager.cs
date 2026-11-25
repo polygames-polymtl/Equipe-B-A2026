@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Unity.Netcode;
+using Unity.Collections;
 using Unity.Netcode.Transports.UTP;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
@@ -56,6 +57,33 @@ public class ConnectionManager : MonoBehaviour
     public string CodePartie {get; private set;}
     // TODO 2.4 : booléen PartieLancee (servira à refuser les connexions après le lancement)
     bool partieLancee;
+    //Ajout network pour lancer la partie en pret
+    private readonly Dictionary<ulong, bool> joueursPrets = new();
+
+    public IReadOnlyDictionary<ulong, bool> JoueursPrets => joueursPrets;
+
+    private const string MessagePret = "LobbyReady";
+    private const string MessageEtat = "LobbyState";
+    private const string MessageDemande = "LobbyRequest";
+
+    public event Action OnLobbyModifie;
+
+    public bool TousLesJoueursPrets
+    {
+        get
+        {
+            if (joueursPrets.Count < MinJoueurs)
+                return false;
+
+            foreach (bool pret in joueursPrets.Values)
+            {
+                if (!pret)
+                    return false;
+            }
+
+            return true;
+        }
+    }
     // TODO 2.5 : événements que l'UI écoutera (indice : event Action<string>)
     //   - OnCodePret  → le code à afficher chez l'hôte
     public event Action<string> OnCodePret;
@@ -114,6 +142,8 @@ public class ConnectionManager : MonoBehaviour
         Transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, "dtls"));
         //   e) PartieLancee = false
         partieLancee = false;
+
+        joueursPrets.Clear();
         //   f) démarrer en hôte → NetworkManager.Singleton.StartHost()
         //      si ça renvoie false → OnErreur et sortir
         if (!NetworkManager.Singleton.StartHost())
@@ -121,6 +151,12 @@ public class ConnectionManager : MonoBehaviour
             OnErreur?.Invoke("Impossible de démarrer la partie.");
             return;
         }
+
+        EnregistrerMessagesLobby();
+
+        joueursPrets[NetworkManager.Singleton.LocalClientId] = false;
+
+        DiffuserEtatLobby();
         NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += QuandSceneChargee;
         //   g) déclencher OnCodePret avec le code (+ Debug.Log pour tester)
         Debug.Log("Code de la partie : " + CodePartie);
@@ -165,6 +201,10 @@ public class ConnectionManager : MonoBehaviour
                 OnErreur?.Invoke("Impossible de rejoindre.");
                 return;
             }
+        
+        joueursPrets.Clear();
+
+        EnregistrerMessagesLobby();
         //      - PAS besoin de charger le lobby : Netcode amène le client
         //        dans la scène de l'hôte automatiquement
         }
@@ -197,7 +237,35 @@ public class ConnectionManager : MonoBehaviour
     {
         NetworkManager.Singleton.ConnectionApprovalCallback = VerifierConnexion;
         NetworkManager.Singleton.OnClientDisconnectCallback += QuandClientDeconnecte;
+        NetworkManager.Singleton.OnClientConnectedCallback += QuandJoueurConnecte;
+        NetworkManager.Singleton.OnClientDisconnectCallback += QuandJoueurDeconnecte;
     }
+
+    void QuandJoueurConnecte(ulong clientId)
+    {
+        if (!NetworkManager.Singleton.IsServer)
+            return;
+
+        joueursPrets[clientId] = false;
+
+        DiffuserEtatLobby();
+
+        Debug.Log("Joueur connecté : " + clientId);
+    }
+
+    void QuandJoueurDeconnecte(ulong clientId)
+    {
+        if (!NetworkManager.Singleton.IsServer)
+            return;
+
+        joueursPrets.Remove(clientId);
+
+        DiffuserEtatLobby();
+
+        Debug.Log("Joueur déconnecté : " + clientId);
+    }
+
+
     // TODO 6.2 : méthode VerifierConnexion(ConnectionApprovalRequest, ConnectionApprovalResponse)
     void VerifierConnexion(NetworkManager.ConnectionApprovalRequest requete, NetworkManager.ConnectionApprovalResponse reponse)
     {
@@ -255,6 +323,8 @@ public class ConnectionManager : MonoBehaviour
         if (NetworkManager.Singleton != null)
         {
             NetworkManager.Singleton.OnClientDisconnectCallback -= QuandClientDeconnecte;
+            NetworkManager.Singleton.OnClientConnectedCallback -= QuandJoueurConnecte;
+            NetworkManager.Singleton.OnClientDisconnectCallback -= QuandJoueurDeconnecte;
         }
     }
     // ✅ Test : le 5e joueur voit "La partie est pleine" dans l'UI
@@ -265,18 +335,190 @@ public class ConnectionManager : MonoBehaviour
     // =====================================================================
 
     // TODO 8.1 : LancerPartie() — hôte seulement, 2 joueurs minimum,
-    //            PartieLancee = true, charger la scène de jeu pour tous
+    //            PartieLancee = true, charger la scène de jeu pour 
+    
+    void EnregistrerMessagesLobby()
+    {
+        var messages = NetworkManager.Singleton.CustomMessagingManager;
+
+        messages.RegisterNamedMessageHandler(
+            MessagePret, RecevoirPret);
+
+        messages.RegisterNamedMessageHandler(
+            MessageEtat, RecevoirEtatLobby);
+
+        messages.RegisterNamedMessageHandler(
+            MessageDemande, RecevoirDemandeLobby);
+    }
+
+    void DiffuserEtatLobby()
+    {
+        var nm = NetworkManager.Singleton;
+
+        if (!nm.IsServer || !nm.IsListening)
+            return;
+
+        using var writer = new FastBufferWriter(
+            sizeof(int) + MaxJoueurs * (sizeof(ulong) + sizeof(bool)),
+            Allocator.Temp);
+
+        writer.WriteValueSafe(joueursPrets.Count);
+
+        foreach (var joueur in joueursPrets)
+        {
+            writer.WriteValueSafe(joueur.Key);
+            writer.WriteValueSafe(joueur.Value);
+        }
+
+        foreach (ulong clientId in nm.ConnectedClientsIds)
+        {
+            if (clientId != nm.LocalClientId)
+            {
+                nm.CustomMessagingManager.SendNamedMessage(
+                    MessageEtat, clientId, writer);
+            }
+        }
+
+        OnLobbyModifie?.Invoke();
+    }
+
+    void RecevoirEtatLobby(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+
+        if (nm.IsServer || senderId != NetworkManager.ServerClientId)
+            return;
+
+        reader.ReadValueSafe(out int nombreJoueurs);
+
+        if (nombreJoueurs < 0 || nombreJoueurs > MaxJoueurs)
+            return;
+
+        joueursPrets.Clear();
+
+        for (int i = 0; i < nombreJoueurs; i++)
+        {
+            reader.ReadValueSafe(out ulong clientId);
+            reader.ReadValueSafe(out bool pret);
+
+            joueursPrets[clientId] = pret;
+        }
+
+        OnLobbyModifie?.Invoke();
+    }
+
+    public void ChangerEtatPret(bool pret)
+    {
+    var nm = NetworkManager.Singleton;
+
+        if (!nm.IsListening || !nm.IsConnectedClient)
+            return;
+
+        if (nm.IsHost)
+        {
+            if (partieLancee)
+                return;
+
+            joueursPrets[nm.LocalClientId] = pret;
+            DiffuserEtatLobby();
+        }
+        else
+        {
+            using var writer = new FastBufferWriter(
+                sizeof(bool), Allocator.Temp);
+
+            writer.WriteValueSafe(pret);
+
+            nm.CustomMessagingManager.SendNamedMessage(
+                MessagePret,
+                NetworkManager.ServerClientId,
+                writer);
+        }
+    }
+
+    void RecevoirPret(ulong senderId, FastBufferReader reader)
+    {
+        if (!NetworkManager.Singleton.IsServer || partieLancee)
+            return;
+
+        if (!joueursPrets.ContainsKey(senderId))
+            return;
+
+        reader.ReadValueSafe(out bool pret);
+
+        joueursPrets[senderId] = pret;
+
+        DiffuserEtatLobby();
+    }
+
+    public void DemanderEtatLobby()
+{
+    var nm = NetworkManager.Singleton;
+
+    if (nm.IsHost)
+    {
+        DiffuserEtatLobby();
+        return;
+    }
+
+    if (!nm.IsConnectedClient)
+        return;
+
+    using var writer = new FastBufferWriter(
+        sizeof(byte), Allocator.Temp);
+
+    writer.WriteValueSafe((byte)0);
+
+    nm.CustomMessagingManager.SendNamedMessage(
+        MessageDemande,
+        NetworkManager.ServerClientId,
+        writer);
+}
+
+void RecevoirDemandeLobby(
+    ulong senderId, FastBufferReader reader)
+    {
+        if (!NetworkManager.Singleton.IsServer || partieLancee)
+            return;
+
+        if (!joueursPrets.ContainsKey(senderId))
+            return;
+
+        DiffuserEtatLobby();
+    }
+
     public void LancerPartie()
     {
-        if (!NetworkManager.Singleton.IsHost) {return;}
-        if (NetworkManager.Singleton.ConnectedClientsIds.Count < MinJoueurs)
+        var nm = NetworkManager.Singleton;
+
+        if (!nm.IsHost || partieLancee)
+            return;
+
+        if (nm.ConnectedClientsIds.Count < MinJoueurs)
         {
-            OnErreur?.Invoke("Il n'y a pas assez de joueurs pour lancer une partie.");
+            OnErreur?.Invoke("Il n'y a pas assez de joueurs.");
             return;
         }
-        // si tout va bien, on lance
+
+        foreach (ulong clientId in nm.ConnectedClientsIds)
+        {
+            if (!joueursPrets.TryGetValue(clientId, out bool pret) || !pret)
+            {
+                OnErreur?.Invoke("Tous les joueurs doivent être prêts.");
+                return;
+            }
+        }
+
         partieLancee = true;
-        NetworkManager.Singleton.SceneManager.LoadScene(SceneJeu, LoadSceneMode.Single);
+
+        var statut = nm.SceneManager.LoadScene(
+            SceneJeu, LoadSceneMode.Single);
+
+        if (statut != SceneEventProgressStatus.Started)
+        {
+            partieLancee = false;
+            OnErreur?.Invoke("Impossible de charger la partie.");
+        }
     }
     // TODO 8.2 : événement OnCarteChargee pour la partie B
     //            (indice : NetworkManager.Singleton.SceneManager.OnLoadEventCompleted)
@@ -305,6 +547,8 @@ public class ConnectionManager : MonoBehaviour
         }
         CodePartie = null;
         partieLancee = false;
+
+        joueursPrets.Clear();
         //load la scene du menu avec le scene manager
         //  vu que le networkmanager est shutdown
         SceneManager.LoadScene(SceneMenu);
