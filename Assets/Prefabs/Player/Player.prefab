@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 2541571392033184372}
   - component: {fileID: -8224536808935153961}
   - component: {fileID: 5823577420129104201}
+  - component: {fileID: 2672205910526340336}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -529,6 +530,7 @@ MonoBehaviour:
   barWidth: 1
   barHeight: 0.12
   barAboveHead: 0.3
+  debugKeys: 0
 --- !u!114 &5823577420129104201
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -544,4 +546,22 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   damage: 10
   range: 1
-  cooldown: 0.4
+  attackClipName: attack
+--- !u!114 &2672205910526340336
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6445100345395200084}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e92bc73678741f04e8b8c2329964d7d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerScore
+  ShowTopMostFoldoutHeaderGroup: 1
+  RoundWins:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0

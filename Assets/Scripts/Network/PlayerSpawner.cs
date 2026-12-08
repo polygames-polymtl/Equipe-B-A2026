@@ -1,6 +1,7 @@
 using UnityEngine;
 using Unity.Netcode;
 using System.Collections.Generic;
+using System.Linq;
 
 public class PlayerSpawner : MonoBehaviour
 {
@@ -29,21 +30,15 @@ public class PlayerSpawner : MonoBehaviour
             return;
         }
 
-        int index = 0;
+        List<ulong> clients = clientsCharges.OrderBy(id => id).ToList();
 
-        foreach (ulong clientId in clientsCharges)
+        for (int i = 0; i < clients.Count; i++)
         {
-            Vector3 spawnPosition = new Vector3(index * 3f, 2f, 0f);
+            Vector2 spawnPosition = GameManager.Instance.GetSpawnPosition(i);
+            Debug.Log($"Spawn client {clients[i]} at {spawnPosition}");
 
-            GameObject player =
-                Instantiate(playerPrefab, spawnPosition, Quaternion.identity);
-
-            NetworkObject networkObject =
-                player.GetComponent<NetworkObject>();
-
-            networkObject.SpawnAsPlayerObject(clientId);
-
-            index++;
+            GameObject player = Instantiate(playerPrefab, spawnPosition, Quaternion.identity);
+            player.GetComponent<NetworkObject>().SpawnAsPlayerObject(clients[i], true);
         }
     }
 }
