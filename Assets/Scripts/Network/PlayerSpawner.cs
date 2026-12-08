@@ -38,7 +38,7 @@ public class PlayerSpawner : MonoBehaviour
             Debug.Log($"Spawn client {clients[i]} at {spawnPosition}");
 
             GameObject player = Instantiate(playerPrefab, spawnPosition, Quaternion.identity);
-            player.GetComponent<NetworkObject>().SpawnAsPlayerObject(clients[i]);
+            player.GetComponent<NetworkObject>().SpawnAsPlayerObject(clients[i], true);
         }
     }
 }

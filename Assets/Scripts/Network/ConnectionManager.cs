@@ -553,4 +553,28 @@ void RecevoirDemandeLobby(
         //  vu que le networkmanager est shutdown
         SceneManager.LoadScene(SceneMenu);
     }
+
+    public void RetourLobby()
+    {
+        var nm = NetworkManager.Singleton;
+
+        if (!nm.IsHost || !partieLancee)
+            return;
+
+        partieLancee = false;
+
+        foreach (ulong clientId in new List<ulong>(joueursPrets.Keys))
+            joueursPrets[clientId] = false;
+
+        var statut = nm.SceneManager.LoadScene(SceneLobby, LoadSceneMode.Single);
+
+        if (statut != SceneEventProgressStatus.Started)
+        {
+            partieLancee = true;
+            OnErreur?.Invoke("Impossible de retourner au lobby.");
+            return;
+        }
+
+        DiffuserEtatLobby();
+    }
 }

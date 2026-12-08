@@ -27,12 +27,16 @@ public class GameManager : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        if (IsServer) PlayerHealth.OnDeath += HandleDeath;
+        if (!IsServer) return;
+        PlayerHealth.OnDeath += HandleDeath;
+        NetworkManager.Singleton.OnClientDisconnectCallback += HandleDisconnect;
     }
 
     public override void OnNetworkDespawn()
     {
-        if (IsServer) PlayerHealth.OnDeath -= HandleDeath;
+        PlayerHealth.OnDeath -= HandleDeath;
+        if (NetworkManager.Singleton != null)
+            NetworkManager.Singleton.OnClientDisconnectCallback -= HandleDisconnect;
     }
 
     public override void OnDestroy()
@@ -51,9 +55,35 @@ public class GameManager : NetworkBehaviour
 
     private void HandleDeath(PlayerHealth dead)
     {
+        CheckRoundEnd(NoWinner);
+    }
+
+    private void HandleDisconnect(ulong clientId)
+    {
+        if (State.Value == GameState.GameOver) return;
+
+        List<PlayerHealth> remaining = GetPlayers().Where(p => p.OwnerClientId != clientId).ToList();
+
+        if (remaining.Count < 2)
+        {
+            StopAllCoroutines();
+            GameWinner.Value = remaining.Count == 1 ? remaining[0].OwnerClientId : NoWinner;
+            State.Value = GameState.GameOver;
+            Debug.Log("Game over: not enough players left");
+            return;
+        }
+
+        CheckRoundEnd(clientId);
+    }
+
+    private void CheckRoundEnd(ulong leavingClient)
+    {
         if (State.Value != GameState.InRound) return;
 
-        List<PlayerHealth> alive = GetPlayers().Where(p => !p.IsDead).ToList();
+        List<PlayerHealth> alive = GetPlayers()
+            .Where(p => !p.IsDead && p.OwnerClientId != leavingClient)
+            .ToList();
+
         if (alive.Count > 1) return;
 
         State.Value = GameState.RoundOver;
