@@ -48,6 +48,12 @@ public class PlayerMovement : NetworkBehaviour
     private bool canDash = true;
     private bool isDashing;
 
+    [Header("Animation")]
+    private Animator animator;
+    private float lastX;
+    private float animSpeed;
+
+
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
@@ -73,6 +79,9 @@ public class PlayerMovement : NetworkBehaviour
             myCollider2D = GetComponent<Collider2D>();
         }
         characterHeight = transform.lossyScale.y;
+
+        animator = GetComponent<Animator>();
+        lastX = transform.position.x;
     }
 
     void Update()
@@ -94,6 +103,17 @@ public class PlayerMovement : NetworkBehaviour
         }
         FlipCharacter();
 
+    }
+
+    private void LateUpdate() 
+    {
+        if (animator == null || Time.deltaTime <= 0f) return;
+
+        float rawSpeed = Mathf.Abs(transform.position.x - lastX) / Time.deltaTime;
+        lastX = transform.position.x;
+
+        animSpeed = Mathf.Lerp(animSpeed, rawSpeed, 15f * Time.deltaTime);
+        animator.SetFloat("Speed", animSpeed);
     }
 
     public void Move(InputAction.CallbackContext context)
