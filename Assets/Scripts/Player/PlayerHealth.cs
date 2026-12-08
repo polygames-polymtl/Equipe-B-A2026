@@ -24,6 +24,7 @@ public class PlayerHealth : NetworkBehaviour
     private Transform bar;
     private Transform barFill;
     private bool visible = true;
+    private float ignoreBoundsUntil;
 
     public override void OnNetworkSpawn()
     {
@@ -63,12 +64,14 @@ public class PlayerHealth : NetworkBehaviour
     public void Revive()
     {
         if (!IsServer) return;
+        ignoreBoundsUntil = Time.time + 1f;
         health.Value = maxHealth;
     }
 
     private void FixedUpdate()
     {
         if (!IsServer || IsDead || PlayArea.Instance == null) return;
+        if (Time.time < ignoreBoundsUntil) return;
 
         if (!PlayArea.Instance.Contains(transform.position))
         {
