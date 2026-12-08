@@ -530,7 +530,7 @@ MonoBehaviour:
   barWidth: 1
   barHeight: 0.12
   barAboveHead: 0.3
-  debugKeys: 1
+  debugKeys: 0
 --- !u!114 &5823577420129104201
 MonoBehaviour:
   m_ObjectHideFlags: 0
