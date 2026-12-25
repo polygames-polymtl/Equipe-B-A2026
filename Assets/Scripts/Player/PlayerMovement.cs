@@ -3,6 +3,7 @@ using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine.Events;
 
 public class PlayerMovement : NetworkBehaviour
@@ -27,12 +28,10 @@ public class PlayerMovement : NetworkBehaviour
     [Header("Ground Check")]
     [SerializeField] private LayerMask groundLayer;
     [SerializeField] private LayerMask platformLayer;
-    // Thin box under the feet, computed from the collider (independent of the sprite)
     private const float feetCheckHeight = 0.1f;
 
     [Header("Wall Check")]
     [SerializeField] private LayerMask wallLayer;
-    // Thin box in front of the player, computed from the collider (independent of the sprite)
     private const float wallCheckWidth = 0.1f;
 
     [Header("Wall Movement")]
@@ -78,9 +77,8 @@ public class PlayerMovement : NetworkBehaviour
     void Update()
     {
         if (!IsOwner) return;
-        if (isDashing) return; // the dash controls the velocity while it lasts
+        if (isDashing) return;
 
-        // Refill jumps once actually landed (not on the frame we leave the ground)
         if ((IsTouchingGround() || IsTouchingPlatform() || IsTouchingWall()) && player.linearVelocity.y <= 0f)
         {
             numberOfJumps = 3;
@@ -93,7 +91,13 @@ public class PlayerMovement : NetworkBehaviour
             WallSlide();
         }
         FlipCharacter();
+    }
 
+    [Rpc(SendTo.Owner)]
+    public void TeleportRpc(Vector2 position)
+    {
+        player.linearVelocity = Vector2.zero;
+        GetComponent<NetworkTransform>().Teleport(position, transform.rotation, transform.localScale);
     }
 
     public void Move(InputAction.CallbackContext context)
@@ -148,7 +152,6 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
-    // Box under the feet: bottom of the collider, 90% of its width
     private void GetFeetBox(out Vector2 center, out Vector2 size)
     {
         Bounds b = myCollider2D.bounds;
@@ -156,7 +159,6 @@ public class PlayerMovement : NetworkBehaviour
         size = new Vector2(b.size.x * 0.9f, feetCheckHeight);
     }
 
-    // Box in front of the player: side of the collider he is facing, 80% of its height
     private void GetWallBox(out Vector2 center, out Vector2 size)
     {
         Bounds b = myCollider2D.bounds;
@@ -195,7 +197,6 @@ public class PlayerMovement : NetworkBehaviour
         if (!IsOwner) return;
         if (!context.performed || myCollider2D == null) return;
 
-        // Find the platform under the feet
         GetFeetBox(out Vector2 center, out Vector2 size);
         Collider2D platform = Physics2D.OverlapBox(center, size, 0, platformLayer);
         if (platform != null)
@@ -206,13 +207,10 @@ public class PlayerMovement : NetworkBehaviour
 
     private IEnumerator DropThroughRoutine(Collider2D platform)
     {
-        // Ignore only this platform (not the ground or the other players)
         Physics2D.IgnoreCollision(myCollider2D, platform, true);
 
-        // Give the player time to start falling into the platform
         yield return new WaitForSeconds(0.1f);
 
-        // Wait until the whole body has left the platform before colliding again
         while (myCollider2D.bounds.Intersects(platform.bounds))
         {
             yield return null;
@@ -272,8 +270,6 @@ public class PlayerMovement : NetworkBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        //if (!IsOwner) return;
-
         if (myCollider2D == null) myCollider2D = GetComponent<Collider2D>();
         if (myCollider2D == null) return;
 

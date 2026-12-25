@@ -61,6 +61,7 @@ public class LobbyMenu : MonoBehaviour
         // sinon il appellera un LobbyMenu d�truit
         if (ConnectionManager.Instance != null)
         {
+            ConnectionManager.Instance.OnLobbyModifie -= ActualiserLobby;
             ConnectionManager.Instance.OnCodePret -= QuandCodePret;
             ConnectionManager.Instance.OnErreur -= QuandErreur;
         }
